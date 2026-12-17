@@ -127,9 +127,9 @@ function viewHome() {
     const done = g.status === 'done';
     const r = Math.min(g.rounds.length, NR - 1);
     resume = `<button class="card resume row" data-act="resume" style="width:100%;text-align:left">
-      <div class="big-n num">${done ? '🏁' : r + 1}</div>
+      <div class="big-n num">${done ? '🏁' : RANKS[r] + 's'}</div>
       <div class="grow"><div class="eyebrow">${done ? 'Game finished' : 'Game in progress'}</div>
-        <div style="font-weight:800;font-size:20px">${done ? 'See the results' : `Round ${r + 1} · ${wildName(r)} wild`}</div>
+        <div style="font-weight:800;font-size:20px">${done ? 'See the results' : `Round: ${wildName(r)}`}</div>
         <div class="avs" style="margin-top:8px">${g.playerIds.map(id => av(P(id), 'sm')).join('')}</div></div>
       <div style="font-size:26px;color:var(--gold)">›</div></button>`;
   }
@@ -217,7 +217,7 @@ function viewNew() {
     <div class="section"><span class="eyebrow">Tap to seat</span><div class="pick">
       ${rest.map(p => `<button data-act="ng-toggle" data-id="${p.id}">${av(p)}<span>${esc(p.name)}</span></button>`).join('')}
       <button class="add" data-act="add-player"><span style="font-size:26px">＋</span><span>New player</span></button></div></div>
-    <div class="sticky"><button class="btn gold big block" data-act="ng-start" ${ng.sel.length < 2 ? 'disabled' : ''}>${ng.sel.length < 2 ? 'Pick at least 2 players' : `Deal round 1 · ${ng.sel.length} players`}</button></div>`;
+    <div class="sticky"><button class="btn gold big block" data-act="ng-start" ${ng.sel.length < 2 ? 'disabled' : ''}>${ng.sel.length < 2 ? 'Pick at least 2 players' : `Deal the 3s · ${ng.sel.length} players`}</button></div>`;
 }
 
 /* ---------- in-game ---------- */
@@ -240,9 +240,9 @@ function viewTable(g) {
     <div class="topbar"><button class="icon-btn" data-act="go-home" aria-label="Home">⌂</button>${pips(r)}<button class="icon-btn" data-act="menu" aria-label="Game menu">⋯</button></div>
     <div class="stage">
       <div class="eyebrow">Round</div>
-      <div class="round-n num">${r + 1}</div>
-      <div class="of">of ${NR}</div>
-      <div class="facts"><div class="fact"><b class="num">${r + 3}</b><span>Cards each</span></div><div class="fact wild"><b>${RANKS[r]}</b><span>${wildName(r)} wild</span></div></div>
+      <div class="round-n num">${RANKS[r]}<small>s</small></div>
+      <div class="of">${wildName(r)} are wild</div>
+      <div class="facts"><div class="fact"><b class="num">${r + 3}</b><span>Cards each</span></div><div class="fact"><b class="num">${NR - r - 1}</b><span>${NR - r - 1 === 1 ? 'Round' : 'Rounds'} to go</span></div></div>
       <div class="dealer">${av(d, 'sm')}<span><b>${esc(d.name)}</b> deals · <b>${esc(s.name)}</b> starts</span></div>
     </div>
     ${r ? `<button class="leader" data-act="board" data-tab="standings">${av(P(lead[0].id), 'sm')}<span class="ell">${lead.length > 1 ? `Tied: <b>${lead.map(x => esc(P(x.id).name)).join(' &amp; ')}</b>` : `<b>${esc(P(lead[0].id).name)}</b> leads`}</span><span class="pts num">${lead[0].total}</span></button>` : ''}
@@ -255,7 +255,7 @@ function viewTable(g) {
 function flowTop(g, back) {
   const r = g.ui.editRound != null ? g.ui.editRound : g.rounds.length;
   return `<div class="topbar"><button class="icon-btn" data-act="${back}" aria-label="Back">‹</button>
-    <div class="grow" style="text-align:center"><div class="eyebrow">${g.ui.editRound != null ? 'Editing ' : ''}Round ${r + 1} · ${wildName(r)} wild</div></div>
+    <div class="grow" style="text-align:center"><div class="eyebrow">${g.ui.editRound != null ? 'Editing ' : ''}Round: ${wildName(r)}</div></div>
     <button class="icon-btn" data-act="flow-cancel" aria-label="Cancel">✕</button></div>`;
 }
 
@@ -311,10 +311,10 @@ function standingRows(g, upto = g.rounds.length, withMove = false, plain = false
 function viewRecap(g) {
   const n = g.rounds.length, over = n >= NR;
   return `<div class="flow"><div class="topbar">${pips(n)}</div>
-    <h2>Round ${n} done</h2><p class="lede">${esc(P(g.rounds[n - 1].out).name)} went out on ${wildName(n - 1).toLowerCase()}.</p>
+    <h2>${wildName(n - 1)} done</h2><p class="lede">${esc(P(g.rounds[n - 1].out).name)} went out.</p>
     <div class="stack">${standingRows(g, n, true)}</div><span class="grow"></span>
     <div class="stack" style="margin-top:18px">
-      <button class="btn gold big block" data-act="next-round">${over ? 'Crown the winner 👑' : `Round ${n + 1} · ${wildName(n)} wild`}</button>
+      <button class="btn gold big block" data-act="next-round">${over ? 'Crown the winner 👑' : `Next round: ${wildName(n)}`}</button>
       <button class="btn ghost block" data-act="edit-round" data-i="${n - 1}">Fix this round</button></div></div>`;
 }
 
@@ -524,7 +524,7 @@ const A = {
   'new-game'() {
     const g = cur();
     const open = () => { ui.sheet = null; ui.ng = { sel: g ? g.playerIds.filter(id => !P(id).archived) : [], dealer: null }; go('#/new'); };
-    if (g && g.status !== 'done' && g.rounds.length) confirmSheet('Start a different game?', `The game in progress (round ${g.rounds.length + 1}) will be thrown away.`, 'Throw it away', open);
+    if (g && g.status !== 'done' && g.rounds.length) confirmSheet('Start a different game?', `The game in progress (on ${wildName(g.rounds.length).toLowerCase()}) will be thrown away.`, 'Throw it away', open);
     else open();
   },
   resume() { go('#/game'); },
@@ -619,7 +619,7 @@ const A = {
   menu() { ui.sheet = { type: 'menu' }; render(); },
   'undo-round'() {
     const g = cur();
-    confirmSheet('Undo last round?', `Round ${g.rounds.length} scores will be removed.`, 'Undo round', () => { g.rounds.pop(); g.ui = { phase: 'table' }; save(); });
+    confirmSheet('Undo last round?', `The ${wildName(g.rounds.length - 1).toLowerCase()} round scores will be removed.`, 'Undo round', () => { g.rounds.pop(); g.ui = { phase: 'table' }; save(); });
   },
   abandon() {
     confirmSheet('Abandon this game?', 'It will not be saved to history or count toward stats.', 'Abandon game', () => { db.games = db.games.filter(x => x.id !== db.current); db.current = null; save(); go('#/'); });
