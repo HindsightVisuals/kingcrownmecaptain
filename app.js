@@ -29,6 +29,36 @@ function load() {
   return { v: 1, players: [], games: [], current: null };
 }
 let db = load();
+
+/* ---------- games played on paper before the app existed ----------
+   Added once per device. Who went out wasn't recorded, so `out` is null. */
+const SEEDS = [{
+  key: '2026-12-17-game-1', at: new Date(2026, 11, 17, 20, 0).getTime(),
+  scores: {
+    Adam: [0, 0, 9, 0, 4, 3, 0, 6, 0, 6, 0],
+    Maddi: [0, 32, 8, 0, 0, 0, 0, 37, 22, 0, 21],
+    Dad: [24, 31, 0, 50, 0, 3, 29, 7, 6, 0, 3],
+    Mom: [20, 6, 6, 9, 4, 16, 0, 3, 0, 7, 9],
+    Nick: [23, 33, 7, 38, 24, 31, 17, 0, 0, 38, 10],
+    Christian: [17, 23, 6, 0, 20, 0, 41, 4, 25, 18, 11]
+  }
+}];
+function applySeeds() {
+  db.seeds = db.seeds || [];
+  let changed = false;
+  SEEDS.filter(sd => !db.seeds.includes(sd.key)).forEach(sd => {
+    const ids = Object.keys(sd.scores).map(name => {
+      let p = db.players.find(x => x.name.trim().toLowerCase() === name.toLowerCase());
+      if (!p) { p = { id: uid(), createdAt: Date.now(), archived: false, name, group: '', color: COLORS[db.players.length % COLORS.length], emoji: '' }; db.players.push(p); }
+      return p.id;
+    });
+    const names = Object.keys(sd.scores);
+    const rounds = RANKS.map((_, i) => ({ out: null, at: sd.at, scores: Object.fromEntries(ids.map((id, k) => [id, sd.scores[names[k]][i]])) }));
+    db.games.push({ id: 'seed-' + sd.key, startedAt: sd.at, finishedAt: sd.at, playerIds: ids, firstDealer: 0, rounds, status: 'done' });
+    db.seeds.push(sd.key); changed = true;
+  });
+  return changed;
+}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { /* storage full or blocked */ } };
 
 const ui = { sheet: null, ng: null, sort: 'wins', group: null };
@@ -70,7 +100,7 @@ const restPhase = g => g.status === 'done' ? 'final' : 'table';
 
 function careerStats(skipId) {
   const S = {};
-  const get = id => S[id] || (S[id] = { id, games: 0, wins: 0, finals: [], placeSum: 0, rounds: 0, roundSum: 0, outs: 0, caughtSum: 0, caughtN: 0, maxRound: 0, byRound: RANKS.map(() => ({ s: 0, n: 0 })) });
+  const get = id => S[id] || (S[id] = { id, games: 0, wins: 0, finals: [], placeSum: 0, rounds: 0, roundSum: 0, outs: 0, outRounds: 0, caughtSum: 0, caughtN: 0, maxRound: 0, byRound: RANKS.map(() => ({ s: 0, n: 0 })) });
   doneGames().filter(g => g.id !== skipId).reverse().forEach(g => {
     const st = standings(g);
     st.forEach(row => {
@@ -81,7 +111,7 @@ function careerStats(skipId) {
     g.rounds.forEach((r, i) => g.playerIds.forEach(id => {
       const s = get(id), sc = r.scores[id] || 0;
       s.rounds++; s.roundSum += sc; s.byRound[i].s += sc; s.byRound[i].n++;
-      if (r.out === id) s.outs++; else { s.caughtSum += sc; s.caughtN++; }
+      if (r.out) { s.outRounds++; if (r.out === id) s.outs++; else { s.caughtSum += sc; s.caughtN++; } }
       if (sc > s.maxRound) s.maxRound = sc;
     }));
   });
@@ -91,7 +121,7 @@ function careerStats(skipId) {
     s.best = s.games ? Math.min(...s.finals) : null;
     s.worst = s.games ? Math.max(...s.finals) : null;
     s.avgRound = s.rounds ? s.roundSum / s.rounds : null;
-    s.outRate = s.rounds ? s.outs / s.rounds : null;
+    s.outRate = s.outRounds ? s.outs / s.outRounds : null;
     s.avgCaught = s.caughtN ? s.caughtSum / s.caughtN : null;
     s.avgPlace = s.games ? s.placeSum / s.games : null;
   });
@@ -356,7 +386,7 @@ function gameStats(g) {
     return `<div class="card"><div class="row" style="margin-bottom:12px">${av(p, 'sm')}<b class="grow ell" style="font-size:17px">${esc(p.name)}</b><span class="num" style="font-weight:800;font-size:20px">${row.total}</span></div>
       <div class="tiles" style="grid-template-columns:repeat(4,1fr);gap:6px">
         <div><b class="num" style="font-size:20px">${f1(avg)}</b><div class="muted" style="font-size:11px">avg / round</div></div>
-        <div><b class="num" style="font-size:20px">${outs}</b><div class="muted" style="font-size:11px">went out</div></div>
+        <div><b class="num" style="font-size:20px">${g.rounds.some(r => !r.out) ? '—' : outs}</b><div class="muted" style="font-size:11px">went out</div></div>
         <div><b class="num" style="font-size:20px">${Math.max(...sc)}</b><div class="muted" style="font-size:11px">worst round</div></div>
         <div><b class="num" style="font-size:20px;color:${d == null ? 'inherit' : d <= 0 ? 'var(--good)' : 'var(--bad)'}">${d == null ? '—' : (d > 0 ? '+' : '') + f1(d)}</b><div class="muted" style="font-size:11px">vs usual avg</div></div>
       </div></div>`;
@@ -643,7 +673,7 @@ const A = {
     a.download = `crown-me-backup-${new Date().toISOString().slice(0, 10)}.json`;
     document.body.appendChild(a); a.click(); a.remove();
   },
-  wipe() { confirmSheet('Erase everything?', 'All players, games and stats on this device will be deleted. This cannot be undone.', 'Erase everything', () => { db = { v: 1, players: [], games: [], current: null }; save(); go('#/'); }); }
+  wipe() { confirmSheet('Erase everything?', 'All players, games and stats on this device will be deleted. This cannot be undone.', 'Erase everything', () => { db = { v: 1, players: [], games: [], current: null, seeds: SEEDS.map(x => x.key) }; save(); go('#/'); }); }
 };
 
 function focusName() { const el = document.getElementById('pf-name'); if (el && matchMedia('(pointer:fine)').matches) el.focus(); }
@@ -667,7 +697,7 @@ document.addEventListener('change', e => {
     let d = null;
     try { d = JSON.parse(fr.result); } catch (err) { /* handled below */ }
     if (!validDb(d)) { confirmSheet('That file didn\'t work', 'It doesn\'t look like a Crown Me backup.', 'OK', () => {}, false); return; }
-    confirmSheet('Restore this backup?', `It has ${d.players.length} players and ${d.games.length} games, and replaces what is on this device now.`, 'Replace my data', () => { db = d; save(); go('#/'); });
+    confirmSheet('Restore this backup?', `It has ${d.players.length} players and ${d.games.length} games, and replaces what is on this device now.`, 'Replace my data', () => { db = d; applySeeds(); save(); go('#/'); });
   };
   fr.readAsText(e.target.files[0]);
 });
@@ -712,5 +742,6 @@ function confetti() {
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 
+if (applySeeds()) save();
 render();
 })();
